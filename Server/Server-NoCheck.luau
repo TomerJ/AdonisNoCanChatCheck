@@ -15,8 +15,6 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ]]
-
-
 return function(Vargs)
 	local server, service = Vargs.Server, Vargs.Service
 
@@ -34,18 +32,26 @@ return function(Vargs)
 		server.Variables,
 		server.Deps
 
-	server.Commands.Notification = {
+	server.Commands.PrivateMessage = {
 		Prefix = Settings.Prefix,
-		Commands = { "notify", "notification", "notice" },
+		Commands = { "pm", "privatemessage" },
 		Args = { "player", "message" },
-		Description = "Sends the player a notification",
 		Filter = true,
+		Description = "Send a private message to a player",
 		AdminLevel = "Moderators",
 		Function = function(plr: Player, args: { string })
+			assert(args[1], "Missing player name")
 			assert(args[2], "Missing message")
+			for _, v in service.GetPlayers(plr, args[1]) do
+				local replyTicket = service.HttpService:GenerateGUID(false)
+				Variables.PMtickets[replyTicket] = plr
 
-			for _, v in service.GetPlayers(plr, assert(args[1], "Missing player name")) do
-				Functions.Notification("Notification", service.Filter(args[2], plr, v), { v })
+				Remote.MakeGui(v, "PrivateMessage", {
+					Title = `Message from {service.FormatPlayer(plr)}`,
+					Player = plr,
+					Message = service.Filter(args[2], plr, v),
+					replyTicket = replyTicket,
+				})
 			end
 		end,
 	}
@@ -80,26 +86,19 @@ return function(Vargs)
 			end
 
 			local function getFilteredHistory(player)
-				local canUsersDirectChatAsyncCache = {}
 				local newHistory = {}
 
 				for _, historyItem in history do
-					local canUsersChat = false
-					local newHistoryItem = {
-						Message = nil,
+					table.insert(newHistory, {
+						Message = historyItem.Message,
 						Sender = {
 							Name = historyItem.Sender.Name,
 							DisplayName = historyItem.Sender.DisplayName,
 							UserId = historyItem.Sender.UserId,
 							Icon = historyItem.Sender.Icon,
+							IsMessageRestricted = false,
 						},
-					}
-
-					canUsersChat = true
-					newHistoryItem.Sender.IsMessageRestricted = false
-					newHistoryItem.Message = canUsersChat and historyItem.Message or nil
-
-					table.insert(newHistory, newHistoryItem)
+					})
 				end
 
 				return newHistory
@@ -305,136 +304,6 @@ return function(Vargs)
 						History = getFilteredHistory(v),
 						CanManageUsers = Admin.CheckAdmin(v),
 					})
-				end
-			end
-		end,
-	}
-
-	server.Commands.PrivateMessage = {
-		Prefix = Settings.Prefix,
-		Commands = { "pm", "privatemessage" },
-		Args = { "player", "message" },
-		Filter = true,
-		Description = "Send a private message to a player",
-		AdminLevel = "Moderators",
-		Function = function(plr: Player, args: { string })
-			assert(args[1], "Missing player name")
-			assert(args[2], "Missing message")
-			for _, v in service.GetPlayers(plr, args[1]) do
-				local replyTicket = service.HttpService:GenerateGUID(false)
-				Variables.PMtickets[replyTicket] = plr
-
-				Remote.MakeGui(v, "PrivateMessage", {
-					Title = `Message from {service.FormatPlayer(plr)}`,
-					Player = plr,
-					Message = service.Filter(args[2], plr, v),
-					replyTicket = replyTicket,
-				})
-			end
-		end,
-	}
-
-	server.Commands.TextToSpeech = {
-		Prefix = Settings.Prefix,
-		Commands = { "tell", "tts", "texttospeech" },
-		Args = { "player", "message" },
-		Filter = true,
-		Description = "[Experimental] Says aloud the supplied text",
-		AdminLevel = "Moderators",
-		Function = function(plr: Player, args: { string })
-			for _, v in service.GetPlayers(plr, args[1]) do
-				Remote.Send(v, "Function", "TextToSpeech", args[2])
-			end
-		end,
-	}
-
-	server.Commands.Alert = {
-		Alert = {
-			Prefix = Settings.Prefix,
-			Commands = { "alert", "alarm", "annoy" },
-			Args = { "player", "message" },
-			Filter = true,
-			Description = "Get someone's attention",
-			AdminLevel = "Admins",
-			Function = function(plr: Player, args: { string })
-				for _, v in service.GetPlayers(plr, string.lower(args[1])) do
-					Remote.MakeGui(v, "Alert", {
-						Message = args[2] and service.Filter(args[2], plr, v) or "Wake up; Your attention is required",
-					})
-				end
-			end,
-		},
-	}
-
-	server.Commands.MessagePM = {
-		MessagePM = {
-			Prefix = Settings.Prefix,
-			Commands = { "mpm", "messagepm" },
-			Args = { "player", "message" },
-			Filter = true,
-			Description = "Makes a private message on the target player(s) screen.",
-			AdminLevel = "Moderators",
-			Function = function(plr: Player, args: { string })
-				assert(args[1], "Missing player name")
-				assert(args[2], "Missing message")
-
-				local Sender = string.format("Message from %s", service.FormatPlayer(plr))
-				for _, v in service.GetPlayers(plr, args[1]) do
-					Functions.Message(Sender, service.Filter(args[2], plr, v), { v }, true)
-				end
-			end,
-		},
-	}
-
-	server.Commands.NotifyPM = {
-		Prefix = Settings.Prefix,
-		Commands = { "npm", "smallmessagepm", "nmessagepm", "nmsgpm", "npmmsg", "smsgpm", "spmmsg", "smessagepm" },
-		Args = { "player", "message" },
-		Filter = true,
-		Description = "Makes a small private message on the target player(s) screen.",
-		AdminLevel = "Moderators",
-		Function = function(plr: Player, args: { string })
-			assert(args[1], "Missing player name")
-			assert(args[2], "Missing message")
-			for _, v in service.GetPlayers(plr, args[1]) do
-				Remote.RemoveGui(v, "Notify")
-				Functions.Notify(`Message from {service.FormatPlayer(plr)}`, service.Filter(args[2], plr, v), { v })
-			end
-		end,
-	}
-
-	server.Commands.ChatNotify = {
-		Prefix = Settings.Prefix,
-		Commands = { "chatnotify", "chatmsg" },
-		Args = { "player", "message" },
-		Filter = true,
-		Description = "Makes a message in the target player(s)'s chat window",
-		AdminLevel = "Moderators",
-		Function = function(plr: Player, args: { string }, data: { any })
-			for _, v in service.GetPlayers(plr, args[1]) do
-				if
-					service.TextChatService
-					and service.TextChatService.ChatVersion == Enum.ChatVersion.TextChatService
-				then
-					local TextToUse = args[2]
-					if data.Options.Chat ~= true then
-						TextToUse = service.SanitizeXML(args[2] or "Hello world!")
-					end
-					Remote.Send(
-						v,
-						"Function",
-						"DisplaySystemMessageInTextChat",
-						nil,
-						`<font color="rgb(255, 64, 77)">{service.Filter(TextToUse, plr, v)}</font>`
-					)
-				else
-					Remote.Send(
-						v,
-						"Function",
-						"ChatMessage",
-						service.Filter(args[2], plr, v),
-						Color3.fromRGB(255, 64, 77)
-					)
 				end
 			end
 		end,
